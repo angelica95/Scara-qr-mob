@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>SCARA AR - Scanner</title>
+  <script src="https://unpkg.com/@zxing/library@latest/umd/index.min.js"></script>
+
+  <!-- three.js, para el holograma 3D decorativo (robot.js) -->
+  <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+
+  <link rel="stylesheet" href="style.css">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: sans-serif; }
+
+    video#video {
+      width: 100vw;
+      height: 100vh;
+      object-fit: cover;
+      position: fixed;
+      top: 0; left: 0;
+      z-index: 0;
+    }
+    .overlay-box {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -60%);
+      width: 230px;
+      height: 230px;
+      z-index: 2;
+      transition: opacity 0.3s ease;
+    }
+    .overlay-box.oculto { opacity: 0; }
+    .corner {
+      position: absolute;
+      width: 28px;
+      height: 28px;
+      border-color: #00ffcc;
+      border-style: solid;
+    }
+    .corner.tl { top: 0; left: 0; border-width: 3px 0 0 3px; border-radius: 4px 0 0 0; }
+    .corner.tr { top: 0; right: 0; border-width: 3px 3px 0 0; border-radius: 0 4px 0 0; }
+    .corner.bl { bottom: 0; left: 0; border-width: 0 0 3px 3px; border-radius: 0 0 0 4px; }
+    .corner.br { bottom: 0; right: 0; border-width: 0 3px 3px 0; border-radius: 0 0 4px 0; }
+    .scan-line {
+      position: fixed;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 230px;
+      height: 2px;
+      background: linear-gradient(to right, transparent, #00ffcc, transparent);
+      z-index: 3;
+      animation: scan 2s linear infinite;
+      top: calc(50% - 115px);
+      transition: opacity 0.3s ease;
+    }
+    .scan-line.oculto { opacity: 0; animation-play-state: paused; }
+    @keyframes scan {
+      0%   { top: calc(50% - 110px); opacity: 1; }
+      90%  { opacity: 1; }
+      100% { top: calc(50% + 5px); opacity: 0; }
+    }
+    .titulo {
+      position: fixed;
+      top: 48px;
+      width: 100%;
+      text-align: center;
+      z-index: 5;
+      font-size: 18px;
+      font-weight: 600;
+      color: #00ffcc;
+      letter-spacing: 1px;
+    }
+    .subtitulo {
+      position: fixed;
+      top: 76px;
+      width: 100%;
+      text-align: center;
+      z-index: 5;
+      font-size: 12px;
+      color: rgba(255,255,255,0.6);
+    }
+    .sombra {
+      position: fixed;
+      top: 0; left: 0;
+      width: 100vw; height: 100vh;
+      background: rgba(0,0,0,0.45);
+      z-index: 1;
+    }
+  </style>
+</head>
+<body>
+  <video id="video" autoplay muted playsinline></video>
+  <div class="sombra"></div>
+  <p class="titulo">SCARA AR</p>
+  <p class="subtitulo">Sistema de Realidad Aumentada</p>
+
+  <div class="overlay-box" id="overlay-box">
+    <div class="corner tl"></div>
+    <div class="corner tr"></div>
+    <div class="corner bl"></div>
+    <div class="corner br"></div>
+  </div>
+  <div class="scan-line" id="scan-line"></div>
+  <p class="mensaje-escaneo" id="mensaje-escaneo">Apunta al código QR del robot SCARA</p>
+
+  <!-- Panel de información: aparece SOLO mientras detecta el QR -->
+  <div class="panel-info" id="panel-info">
+    <div class="panel-header">
+      <span class="dot"></span>
+      <h2>Robot SCARA</h2>
+    </div>
+    <div class="panel-body">
+      <div class="fila">
+        <span class="etiqueta">Grados de libertad</span>
+        <span class="valor">4 DOF</span>
+      </div>
+      <div class="fila">
+        <span class="etiqueta">Alcance</span>
+        <span class="valor">400 mm</span>
+      </div>
+      <div class="fila">
+        <span class="etiqueta">Carga máxima</span>
+        <span class="valor">2 kg</span>
+      </div>
+      <div class="fila">
+        <span class="etiqueta">Velocidad</span>
+        <span class="valor">500 mm/s</span>
+      </div>
+      <div class="fila">
+        <span class="etiqueta">Repetibilidad</span>
+        <span class="valor">±0.02 mm</span>
+      </div>
+      <div class="fila">
+        <span class="etiqueta">Ejes</span>
+        <span class="valor">J1 · J2 · Z · R</span>
+      </div>
+      <div class="fila">
+        <span class="etiqueta">Controlador</span>
+        <span class="valor">Arduino</span>
+      </div>
+    </div>
+    <div class="badge">● EN LÍNEA</div>
+  </div>
+
+  <!-- Holograma 3D: también aparece SOLO mientras detecta el QR -->
+  <div class="holo-contenedor" id="holo-contenedor">
+    <canvas id="holograma"></canvas>
+    <p class="holo-label">Modelo 3D · Rotando</p>
+  </div>
+
+  <script src="robot.js"></script>
+  <script>
+    const panel = document.getElementById('panel-info');
+    const holo = document.getElementById('holo-contenedor');
+    const mensaje = document.getElementById('mensaje-escaneo');
+    const overlayBox = document.getElementById('overlay-box');
+    const scanLine = document.getElementById('scan-line');
+
+    const DURACION_VISIBLE_MS = 2000; // cuánto se queda la info después de la última detección
+    let temporizadorOcultar = null;
+
+    function mostrarInfo() {
+      panel.classList.add('visible');
+      holo.classList.add('visible');
+      mensaje.classList.add('oculto');
+      overlayBox.classList.add('oculto');
+      scanLine.classList.add('oculto');
+    }
+
+    function ocultarInfo() {
+      panel.classList.remove('visible');
+      holo.classList.remove('visible');
+      mensaje.classList.remove('oculto');
+      overlayBox.classList.remove('oculto');
+      scanLine.classList.remove('oculto');
+    }
+
+    // Cada vez que el QR se detecta, mostramos la info y reiniciamos
+    // el conteo de 2 segundos. Mientras sigas apuntando al QR, la
+    // detección se sigue disparando y el panel nunca llega a ocultarse.
+    // En cuanto dejas de apuntarle, 2 segundos después se oculta solo.
+    function alDetectarQR() {
+      mostrarInfo();
+      clearTimeout(temporizadorOcultar);
+      temporizadorOcultar = setTimeout(ocultarInfo, DURACION_VISIBLE_MS);
+    }
+
+    const codeReader = new ZXing.BrowserQRCodeReader();
+    codeReader.decodeFromVideoDevice(null, 'video', (result, err) => {
+      if (result) {
+        alDetectarQR();
+      }
+    });
+  </script>
+</body>
+</html>

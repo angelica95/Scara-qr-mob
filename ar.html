@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>SCARA AR - Vista</title>
+
+  <!-- three.js, usado para el holograma 3D decorativo (robot.js) -->
+  <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+
+  <link rel="stylesheet" href="style.css">
+  <style>
+    #camara {
+      position: fixed;
+      top: 0; left: 0;
+      width: 100vw;
+      height: 100vh;
+      object-fit: cover;
+      z-index: 0;
+      background: #000;
+    }
+  </style>
+</head>
+<body>
+
+  <!--
+    ══════════════════════════════════════════════════════════════════
+    CÓMO FUNCIONA AHORA:
+    A esta página solo se llega DESPUÉS de escanear el código QR
+    pegado en el SCARA (ver index.html). Como el QR ya confirma que
+    el usuario está frente al robot, aquí simplemente prendemos la
+    cámara de fondo y mostramos el panel de información — no hace
+    falta que el sistema "reconozca" la forma del robot.
+    ══════════════════════════════════════════════════════════════════
+  -->
+
+  <video id="camara" autoplay muted playsinline></video>
+
+  <!-- Panel de información: aparece con una animación breve al cargar -->
+  <div class="panel-info" id="panel-info">
+    <div class="panel-header">
+      <span class="dot"></span>
+      <h2>Robot SCARA</h2>
+    </div>
+    <div class="panel-body">
+      <div class="fila">
+        <span class="etiqueta">Grados de libertad</span>
+        <span class="valor">4 DOF</span>
+      </div>
+      <div class="fila">
+        <span class="etiqueta">Alcance</span>
+        <span class="valor">400 mm</span>
+      </div>
+      <div class="fila">
+        <span class="etiqueta">Carga máxima</span>
+        <span class="valor">2 kg</span>
+      </div>
+      <div class="fila">
+        <span class="etiqueta">Velocidad</span>
+        <span class="valor">500 mm/s</span>
+      </div>
+      <div class="fila">
+        <span class="etiqueta">Repetibilidad</span>
+        <span class="valor">±0.02 mm</span>
+      </div>
+      <div class="fila">
+        <span class="etiqueta">Ejes</span>
+        <span class="valor">J1 · J2 · Z · R</span>
+      </div>
+      <div class="fila">
+        <span class="etiqueta">Controlador</span>
+        <span class="valor">Arduino</span>
+      </div>
+    </div>
+    <div class="badge">● EN LÍNEA</div>
+  </div>
+
+  <!-- Holograma 3D en esquina -->
+  <div class="holo-contenedor" id="holo-contenedor">
+    <canvas id="holograma"></canvas>
+    <p class="holo-label">Modelo 3D · Rotando</p>
+  </div>
+
+  <!-- Mensaje breve mientras "detecta" (puramente visual, dura 1 seg) -->
+  <p class="mensaje-escaneo" id="mensaje-escaneo">🔍 Verificando SCARA...</p>
+
+  <!-- Botón volver -->
+  <button class="btn-volver" onclick="window.location.href='index.html'">← Volver</button>
+
+  <script src="robot.js"></script>
+  <script>
+    // ── Prender la cámara de fondo (solo visual, no analiza nada) ──
+    const video = document.getElementById('camara');
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
+      .then((stream) => { video.srcObject = stream; })
+      .catch((err) => {
+        console.error('No se pudo acceder a la cámara:', err);
+        document.getElementById('mensaje-escaneo').textContent = '⚠️ No se pudo acceder a la cámara';
+      });
+
+    // ── Mostrar el panel automáticamente (ya sabemos que es el SCARA, vino del QR) ──
+    const panel = document.getElementById('panel-info');
+    const holo = document.getElementById('holo-contenedor');
+    const mensaje = document.getElementById('mensaje-escaneo');
+
+    setTimeout(() => {
+      mensaje.classList.add('oculto');
+      panel.classList.add('visible');
+      holo.classList.add('visible');
+    }, 900); // pequeña pausa para que se sienta como una "detección", no que aparezca de golpe
+  </script>
+</body>
+</html>
